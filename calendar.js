@@ -245,12 +245,24 @@ window.App = window.App || {};
         renderDays(); renderInfo(selectedDate);
       });
 
-      // 右键
+      // 右键 / 长按标旗
       el.addEventListener('contextmenu', e => {
         e.preventDefault();
         if (gameState === 'won' || gameState === 'lost' || revealMap[idx]) return;
         flagMap[idx] = !flagMap[idx]; renderDays();
       });
+
+      let longPressTimer = null;
+      el.addEventListener('touchstart', e => {
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          e.preventDefault();
+          if (gameState === 'won' || gameState === 'lost' || revealMap[idx]) return;
+          flagMap[idx] = !flagMap[idx]; renderDays();
+        }, 500);
+      }, { passive: false });
+      el.addEventListener('touchend', () => { if (longPressTimer) clearTimeout(longPressTimer); });
+      el.addEventListener('touchmove', () => { if (longPressTimer) clearTimeout(longPressTimer); });
 
       // 双击
       el.addEventListener('dblclick', e => {
