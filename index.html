@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>万年历 · 扫雷</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #fff;
+    color: #111;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 480px;
+    user-select: none;
+    position: relative;
+  }
+
+  /* ── 头部 ── */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 20px;
+  }
+
+  .header .title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .header .title:hover { opacity: .6; }
+
+  .nav { display: flex; gap: 4px; }
+
+  .nav button {
+    width: 36px; height: 36px;
+    border: 1.5px solid #111; border-radius: 50%;
+    background: none; cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .15s;
+  }
+  .nav button:hover { background: #111; color: #fff; }
+
+  /* ── 扫雷状态栏 ── */
+  .mine-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 16px;
+    font-size: 14px;
+  }
+
+  .mine-bar .mine-count { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .mine-bar .game-face {
+    width: 36px; height: 36px;
+    border: 1.5px solid #111; border-radius: 50%;
+    background: none; cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .15s;
+  }
+  .mine-bar .game-face:hover { background: #111; color: #fff; }
+  .mine-bar .timer { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ── 星期栏 ── */
+  .weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    padding: 0 4px 8px;
+    border-bottom: 1px solid #e0e0e0;
+    margin-bottom: 4px;
+  }
+  .weekdays span { text-align: center; font-size: 13px; color: #999; font-weight: 500; }
+
+  /* ── 日期/雷区网格 ── */
+  .days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+    padding: 4px;
+    position: relative;
+  }
+
+  .day {
+    aspect-ratio: 1;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    border-radius: 6px;
+    cursor: pointer;
+    position: relative;
+    font-size: 15px;
+    font-weight: 500;
+    transition: background .1s, transform .1s, box-shadow .1s;
+  }
+
+  .day.covered {
+    background: #e8e8e8;
+    box-shadow: inset -1px -1px 0 #ccc, inset 1px 1px 0 #fff;
+  }
+  .day.covered:hover { background: #ddd; }
+  .day.covered:active { background: #d0d0d0; box-shadow: inset 1px 1px 0 #bbb; transform: scale(.96); }
+  .day.revealed { background: #f9f9f9; cursor: default; }
+
+  .day .date-num { font-size: 15px; font-weight: 500; line-height: 1; }
+  .day .mine-num { font-size: 10px; font-weight: 700; line-height: 1; margin-top: 1px; }
+
+  .day.revealed.n1 .mine-num { color: #555; }
+  .day.revealed.n2 .mine-num { color: #333; }
+  .day.revealed.n3 .mine-num { color: #111; }
+  .day.revealed.n4 .mine-num { color: #000; }
+  .day.revealed.n5 .mine-num { color: #000; }
+
+  .day.other-month .date-num { color: #bbb; }
+  .day.other-month.covered { background: #f0f0f0; box-shadow: inset -1px -1px 0 #e0e0e0, inset 1px 1px 0 #fff; }
+
+  .day.today .date-num { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+
+  .day .flag { position: absolute; font-size: 16px; pointer-events: none; }
+
+  .day.mine-hit { background: #111 !important; color: #fff !important; }
+  .day.mine-hit .date-num { color: #fff; }
+  .day.mine-show { background: #f0f0f0; }
+  .day .mine-icon { font-size: 16px; line-height: 1; }
+  .day.crater { background: radial-gradient(circle, #ddd 30%, #e8e8e8 70%) !important; box-shadow: inset 0 2px 8px rgba(0,0,0,.2) !important; }
+
+  /* 待办指示点 */
+  .day .todo-dot {
+    position: absolute;
+    bottom: 3px;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: #111;
+  }
+  .day .todo-dot.overdue { background: #ff3b30; }
+
+  /* ── 底部信息 ── */
+  .info-panel {
+    margin-top: 16px;
+    padding: 16px;
+    border-top: 1px solid #e0e0e0;
+  }
+  .info-panel .date-full { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .info-panel .date-detail { font-size: 13px; color: #666; line-height: 1.8; }
+  .info-panel .date-detail span { margin-right: 16px; }
+
+  /* ── 爆炸 Canvas ── */
+  #boomCanvas {
+    position: fixed; top: 0; left: 0;
+    width: 100vw; height: 100vh;
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  .shake { animation: shake .5s ease-out; }
+  @keyframes shake {
+    0%   { transform: translate(0,0) rotate(0); }
+    10%  { transform: translate(-8px, 6px) rotate(-1deg); }
+    20%  { transform: translate(6px, -8px) rotate(1deg); }
+    30%  { transform: translate(-6px, 4px) rotate(-0.5deg); }
+    40%  { transform: translate(4px, -4px) rotate(0.5deg); }
+    50%  { transform: translate(-3px, 6px) rotate(-0.3deg); }
+    60%  { transform: translate(3px, -3px) rotate(0.3deg); }
+    70%  { transform: translate(-2px, 2px); }
+    100% { transform: translate(0,0); }
+  }
+
+  /* 超级震动 */
+  .mega-shake { animation: megaShake 1.2s ease-out; }
+  @keyframes megaShake {
+    0%   { transform: translate(0,0) rotate(0); }
+    5%   { transform: translate(-20px, 15px) rotate(-3deg); }
+    10%  { transform: translate(18px, -20px) rotate(3deg); }
+    15%  { transform: translate(-15px, 12px) rotate(-2.5deg); }
+    20%  { transform: translate(14px, -14px) rotate(2deg); }
+    25%  { transform: translate(-12px, 16px) rotate(-1.5deg); }
+    30%  { transform: translate(10px, -10px) rotate(1.5deg); }
+    40%  { transform: translate(-8px, 8px) rotate(-1deg); }
+    50%  { transform: translate(6px, -6px) rotate(1deg); }
+    60%  { transform: translate(-4px, 4px) rotate(-0.5deg); }
+    70%  { transform: translate(3px, -3px) rotate(0.3deg); }
+    80%  { transform: translate(-2px, 2px); }
+    100% { transform: translate(0,0) rotate(0); }
+  }
+
+  .win-glow .day.revealed { animation: winPulse .6s ease-out; animation-fill-mode: both; }
+  @keyframes winPulse {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.08); background: #f0f0f0; }
+    100% { transform: scale(1); }
+  }
+
+  /* ── 难度选择 ── */
+  .diff-bar { display: flex; gap: 6px; padding: 0 4px 16px; }
+  .diff-bar button {
+    flex: 1; padding: 6px 0;
+    border: 1px solid #ccc; border-radius: 4px;
+    background: none; cursor: pointer; font-size: 13px;
+    transition: all .15s;
+  }
+  .diff-bar button:hover { border-color: #111; }
+  .diff-bar button.active { background: #111; color: #fff; border-color: #111; }
+
+  /* ── 回到今天 ── */
+  .today-btn {
+    display: none;
+    position: fixed; bottom: 32px; right: 32px;
+    width: 48px; height: 48px;
+    border-radius: 50%; border: 1.5px solid #111;
+    background: #fff; cursor: pointer;
+    font-size: 12px; font-weight: 700;
+    box-shadow: 0 2px 12px rgba(0,0,0,.1);
+    transition: all .15s;
+  }
+  .today-btn:hover { background: #111; color: #fff; }
+  .today-btn.show { display: block; }
+
+  /* ══════════════════════════════════════
+     待办事项面板
+     ══════════════════════════════════════ */
+  .todo-toggle {
+    position: fixed; bottom: 32px; left: 32px;
+    width: 48px; height: 48px;
+    border-radius: 50%; border: 1.5px solid #111;
+    background: #fff; cursor: pointer;
+    font-size: 18px; font-weight: 700;
+    box-shadow: 0 2px 12px rgba(0,0,0,.1);
+    transition: all .15s;
+    z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .todo-toggle:hover { background: #111; color: #fff; }
+  .todo-toggle .badge {
+    position: absolute; top: -4px; right: -4px;
+    min-width: 18px; height: 18px;
+    background: #111; color: #fff;
+    border-radius: 9px; font-size: 11px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0 4px;
+  }
+  .todo-toggle .badge:empty { display: none; }
+  .todo-toggle .badge.overdue { background: #ff3b30; }
+
+  .todo-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.3);
+    z-index: 1000;
+    justify-content: center;
+    align-items: flex-end;
+  }
+  .todo-overlay.show { display: flex; }
+
+  .todo-panel {
+    width: 100%; max-width: 480px;
+    max-height: 80vh;
+    background: #fff;
+    border-radius: 20px 20px 0 0;
+    padding: 24px;
+    overflow-y: auto;
+    animation: slideUp .3s ease-out;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+
+  .todo-panel h2 {
+    font-size: 20px; font-weight: 700;
+    margin-bottom: 20px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .todo-panel h2 button {
+    width: 32px; height: 32px;
+    border: 1px solid #ccc; border-radius: 50%;
+    background: none; cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .todo-panel h2 button:hover { border-color: #111; }
+
+  /* 添加表单 */
+  .todo-form {
+    display: flex; flex-direction: column; gap: 10px;
+    padding-bottom: 20px; margin-bottom: 20px;
+    border-bottom: 1px solid #eee;
+  }
+  .todo-form input, .todo-form select {
+    padding: 10px 12px;
+    border: 1.5px solid #ddd;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .todo-form input:focus, .todo-form select:focus { border-color: #111; }
+  .todo-form .row { display: flex; gap: 8px; }
+  .todo-form .row input { flex: 1; }
+  .todo-form .add-btn {
+    padding: 10px;
+    background: #111; color: #fff;
+    border: none; border-radius: 8px;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .todo-form .add-btn:hover { opacity: .8; }
+
+  /* 待办列表 */
+  .todo-list { list-style: none; }
+
+  .todo-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #f0f0f0;
+    transition: opacity .3s;
+  }
+  .todo-item.done { opacity: .4; }
+
+  .todo-item .check {
+    width: 22px; height: 22px; flex-shrink: 0;
+    border: 1.5px solid #ccc; border-radius: 50%;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .15s;
+    font-size: 12px;
+  }
+  .todo-item .check:hover { border-color: #111; }
+  .todo-item.done .check { background: #111; border-color: #111; color: #fff; }
+
+  .todo-item .content { flex: 1; min-width: 0; }
+  .todo-item .content .text {
+    font-size: 14px; font-weight: 500;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .todo-item.done .content .text { text-decoration: line-through; color: #999; }
+
+  .todo-item .content .meta {
+    font-size: 12px; color: #999; margin-top: 2px;
+  }
+  .todo-item .content .meta.overdue { color: #ff3b30; font-weight: 600; }
+
+  .todo-item .del-btn {
+    width: 28px; height: 28px; flex-shrink: 0;
+    border: none; background: none;
+    cursor: pointer; font-size: 16px; color: #ccc;
+    border-radius: 50%;
+    transition: all .15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .todo-item .del-btn:hover { background: #f5f5f5; color: #ff3b30; }
+
+  .todo-empty {
+    text-align: center; padding: 40px 0;
+    color: #ccc; font-size: 14px;
+  }
+
+  /* ══════════════════════════════════════
+     逾期爆炸全屏遮罩
+     ══════════════════════════════════════ */
+  #doomOverlay {
+    display: none;
+    position: fixed; inset: 0;
+    z-index: 10000;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: all;
+    cursor: pointer;
+  }
+  #doomOverlay.show { display: flex; }
+
+  #doomOverlay .doom-bg {
+    position: absolute; inset: 0;
+    background: #000;
+    opacity: 0;
+    transition: opacity .8s;
+  }
+  #doomOverlay.show .doom-bg { opacity: 1; }
+
+  #doomOverlay .doom-text {
+    position: relative; z-index: 1;
+    text-align: center;
+    opacity: 0;
+    transform: scale(.8);
+  }
+
+  #doomOverlay .doom-title {
+    font-size: 36px;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: 4px;
+    margin-bottom: 16px;
+    text-shadow: 0 0 40px rgba(255,255,255,.5);
+  }
+
+  #doomOverlay .doom-subtitle {
+    font-size: 16px;
+    color: #888;
+    margin-bottom: 30px;
+  }
+
+  #doomOverlay .doom-items {
+    list-style: none;
+    text-align: left;
+    max-width: 350px;
+    margin: 0 auto;
+  }
+  #doomOverlay .doom-items li {
+    font-size: 15px;
+    color: #ff3b30;
+    padding: 6px 0;
+    border-bottom: 1px solid #222;
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  #doomOverlay .doom-items li .doom-item-time {
+    color: #666;
+    font-size: 12px;
+    margin-left: 8px;
+  }
+
+  #doomOverlay .doom-countdown {
+    position: relative; z-index: 1;
+    font-size: 120px;
+    font-weight: 900;
+    color: #fff;
+    opacity: 0;
+    text-shadow: 0 0 80px rgba(255,255,255,.8);
+  }
+
+  #doomOverlay .doom-hint {
+    position: absolute;
+    bottom: 40px;
+    color: #444;
+    font-size: 13px;
+    z-index: 1;
+    opacity: 0;
+  }
+
+  /* ══════════════════════════════════════
+     纪念日按钮 + 面板
+     ══════════════════════════════════════ */
+  .anniv-toggle {
+    position: fixed; bottom: 32px; left: 92px;
+    width: 48px; height: 48px;
+    border-radius: 50%; border: 1.5px solid #111;
+    background: #fff; cursor: pointer;
+    font-size: 18px; font-weight: 700;
+    box-shadow: 0 2px 12px rgba(0,0,0,.1);
+    transition: all .15s;
+    z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .anniv-toggle:hover { background: #111; color: #fff; }
+
+  .anniv-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.3);
+    z-index: 1000;
+    justify-content: center;
+    align-items: flex-end;
+  }
+  .anniv-overlay.show { display: flex; }
+
+  .anniv-panel {
+    width: 100%; max-width: 480px;
+    max-height: 80vh;
+    background: #fff;
+    border-radius: 20px 20px 0 0;
+    padding: 24px;
+    overflow-y: auto;
+    animation: slideUp .3s ease-out;
+  }
+
+  .anniv-panel h2 {
+    font-size: 20px; font-weight: 700;
+    margin-bottom: 20px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .anniv-panel h2 button {
+    width: 32px; height: 32px;
+    border: 1px solid #ccc; border-radius: 50%;
+    background: none; cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .anniv-panel h2 button:hover { border-color: #111; }
+
+  .anniv-form {
+    display: flex; flex-direction: column; gap: 10px;
+    padding-bottom: 20px; margin-bottom: 20px;
+    border-bottom: 1px solid #eee;
+  }
+  .anniv-form input {
+    padding: 10px 12px;
+    border: 1.5px solid #ddd; border-radius: 8px;
+    font-size: 14px; font-family: inherit;
+    outline: none; transition: border-color .15s;
+  }
+  .anniv-form input:focus { border-color: #111; }
+  .anniv-form .row { display: flex; gap: 8px; }
+  .anniv-form .row input { flex: 1; }
+  .anniv-form .add-btn {
+    padding: 10px; background: #111; color: #fff;
+    border: none; border-radius: 8px;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .anniv-form .add-btn:hover { opacity: .8; }
+
+  .anniv-list { list-style: none; }
+  .anniv-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid #f0f0f0;
+  }
+  .anniv-item .icon { font-size: 20px; flex-shrink: 0; }
+  .anniv-item .content { flex: 1; min-width: 0; }
+  .anniv-item .content .text {
+    font-size: 14px; font-weight: 500;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .anniv-item .content .meta { font-size: 12px; color: #999; margin-top: 2px; }
+  .anniv-item .del-btn {
+    width: 28px; height: 28px; flex-shrink: 0;
+    border: none; background: none;
+    cursor: pointer; font-size: 16px; color: #ccc;
+    border-radius: 50%; transition: all .15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .anniv-item .del-btn:hover { background: #f5f5f5; color: #ff3b30; }
+
+  /* 日历上的纪念日标记 */
+  .day .anniv-dot {
+    position: absolute; bottom: 3px; left: calc(50% + 5px);
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: #111;
+  }
+
+  /* ══════════════════════════════════════
+     蛋糕庆祝遮罩
+     ══════════════════════════════════════ */
+  #cakeOverlay {
+    display: none;
+    position: fixed; inset: 0;
+    z-index: 10000;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  #cakeOverlay.show { display: flex; }
+
+  #cakeOverlay .cake-bg {
+    position: absolute; inset: 0;
+    background: #000;
+    opacity: 0;
+    transition: opacity .8s;
+  }
+  #cakeOverlay.show .cake-bg { opacity: .92; }
+
+  /* 庆祝文字 */
+  .cake-text {
+    position: relative; z-index: 2;
+    text-align: center;
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  .cake-title {
+    font-size: 28px; font-weight: 800;
+    color: #fff;
+    letter-spacing: 3px;
+    margin-bottom: 8px;
+  }
+  .cake-years {
+    font-size: 48px; font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 60px rgba(255,255,255,.5);
+    margin-bottom: 4px;
+  }
+  .cake-name {
+    font-size: 18px; color: #aaa;
+    margin-bottom: 30px;
+  }
+
+  /* CSS蛋糕 */
+  .cake-wrapper {
+    position: relative; z-index: 2;
+    opacity: 0;
+    transform: translateY(80px) scale(.8);
+  }
+
+  .cake {
+    position: relative;
+    width: 200px;
+    margin: 0 auto;
+  }
+
+  /* 蜡烛区 */
+  .candles {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-bottom: -2px;
+    position: relative;
+    z-index: 2;
+  }
+  .candle {
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .flame {
+    width: 10px; height: 16px;
+    background: #fff;
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    animation: flicker 0.3s ease-in-out infinite alternate;
+    box-shadow: 0 0 12px 4px rgba(255,255,255,.5), 0 0 30px 8px rgba(255,255,255,.2);
+    margin-bottom: 2px;
+  }
+  .flame:nth-child(1) { animation-delay: 0s; }
+  @keyframes flicker {
+    0%   { transform: scale(1) rotate(-2deg); opacity: 1; }
+    50%  { transform: scale(1.1, 0.9) rotate(2deg); opacity: .85; }
+    100% { transform: scale(0.95, 1.05) rotate(-1deg); opacity: 1; }
+  }
+  .wick {
+    width: 3px; height: 22px;
+    background: linear-gradient(to bottom, #888, #555);
+    border-radius: 1px;
+  }
+
+  /* 蛋糕层 */
+  .cake-layer {
+    border-radius: 12px;
+    position: relative;
+    margin: 0 auto;
+  }
+  .cake-layer-1 {
+    width: 140px; height: 36px;
+    background: #fff;
+    border: 2px solid #333;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+  }
+  .cake-layer-1::after {
+    content: '';
+    position: absolute; bottom: 0; left: -1px; right: -1px;
+    height: 8px;
+    background: repeating-linear-gradient(90deg, transparent, transparent 12px, #ddd 12px, #ddd 13px);
+    border-bottom: 2px solid #333;
+  }
+  .cake-layer-2 {
+    width: 180px; height: 42px;
+    background: #eee;
+    border: 2px solid #333;
+    border-bottom: none;
+    margin-top: -1px;
+  }
+  .cake-layer-2::before {
+    content: '';
+    position: absolute; top: 8px; left: 12px; right: 12px;
+    height: 0;
+    border-top: 2px dashed #bbb;
+  }
+  .cake-layer-2::after {
+    content: '';
+    position: absolute; bottom: 0; left: -1px; right: -1px;
+    height: 10px;
+    background: repeating-linear-gradient(90deg, transparent, transparent 8px, #ccc 8px, #ccc 9px);
+    border-bottom: 2px solid #333;
+  }
+  .cake-layer-3 {
+    width: 200px; height: 48px;
+    background: #fff;
+    border: 2px solid #333;
+    border-radius: 0 0 16px 16px;
+    margin-top: -1px;
+  }
+  .cake-layer-3::before {
+    content: '';
+    position: absolute; top: 10px; left: 16px; right: 16px;
+    height: 0;
+    border-top: 2px dashed #ccc;
+  }
+  .cake-layer-3::after {
+    content: '';
+    position: absolute; bottom: 10px; left: 16px; right: 16px;
+    height: 0;
+    border-top: 2px dashed #ccc;
+  }
+
+  /* 蛋糕底盘 */
+  .cake-plate {
+    width: 240px; height: 10px;
+    background: #ddd;
+    border: 2px solid #333;
+    border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    margin: 0 auto;
+    margin-top: -1px;
+  }
+
+  /* 蛋糕上的装饰文字 */
+  .cake-label {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 11px;
+    font-weight: 700;
+    color: #555;
+    letter-spacing: 2px;
+    white-space: nowrap;
+  }
+
+  .cake-hint {
+    position: absolute;
+    bottom: 40px;
+    color: #555;
+    font-size: 13px;
+    z-index: 2;
+    opacity: 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="app" id="appRoot">
+  <div class="header">
+    <div class="title" id="titleBtn"></div>
+    <div class="nav">
+      <button id="prevBtn">&#8249;</button>
+      <button id="nextBtn">&#8250;</button>
+    </div>
+  </div>
+
+  <div class="mine-bar">
+    <div class="mine-count" id="mineCount"></div>
+    <button class="game-face" id="gameFace" title="重新开始"></button>
+    <div class="timer" id="timer">00:00</div>
+  </div>
+
+  <div class="diff-bar" id="diffBar">
+    <button data-diff="easy" class="active">简单 (5雷)</button>
+    <button data-diff="medium">普通 (8雷)</button>
+    <button data-diff="hard">困难 (12雷)</button>
+  </div>
+
+  <div class="weekdays">
+    <span>日</span><span>一</span><span>二</span><span>三</span>
+    <span>四</span><span>五</span><span>六</span>
+  </div>
+
+  <div class="days" id="daysGrid"></div>
+
+  <div class="info-panel" id="infoPanel">
+    <div class="date-full" id="dateFull"></div>
+    <div class="date-detail" id="dateDetail"></div>
+  </div>
+</div>
+
+<!-- 待办按钮 -->
+<button class="todo-toggle" id="todoToggle">
+  <span>待</span>
+  <span class="badge" id="todoBadge"></span>
+</button>
+
+<!-- 待办面板 -->
+<div class="todo-overlay" id="todoOverlay">
+  <div class="todo-panel" id="todoPanel">
+    <h2>
+      <span>待办事项</span>
+      <button id="todoClose">&times;</button>
+    </h2>
+    <div class="todo-form">
+      <input type="text" id="todoText" placeholder="输入待办内容..." maxlength="50">
+      <div class="row">
+        <input type="date" id="todoDate">
+        <input type="time" id="todoTime" value="23:59">
+      </div>
+      <button class="add-btn" id="todoAdd">添加待办</button>
+    </div>
+    <ul class="todo-list" id="todoList"></ul>
+  </div>
+</div>
+
+<!-- 纪念日按钮 -->
+<button class="anniv-toggle" id="annivToggle">纪</button>
+
+<!-- 纪念日面板 -->
+<div class="anniv-overlay" id="annivOverlay">
+  <div class="anniv-panel">
+    <h2>
+      <span>纪念日</span>
+      <button id="annivClose">&times;</button>
+    </h2>
+    <div class="anniv-form">
+      <input type="text" id="annivName" placeholder="纪念日名称（如：结婚纪念日）" maxlength="30">
+      <div class="row">
+        <input type="date" id="annivDate">
+      </div>
+      <button class="add-btn" id="annivAdd">添加纪念日</button>
+    </div>
+    <ul class="anniv-list" id="annivList"></ul>
+  </div>
+</div>
+
+<!-- 蛋糕庆祝遮罩 -->
+<div id="cakeOverlay">
+  <div class="cake-bg"></div>
+  <div class="cake-text" id="cakeText">
+    <div class="cake-years" id="cakeYears"></div>
+    <div class="cake-title" id="cakeTitle"></div>
+    <div class="cake-name" id="cakeName"></div>
+  </div>
+  <div class="cake-wrapper" id="cakeWrapper">
+    <div class="cake">
+      <div class="candles" id="cakeCandles"></div>
+      <div class="cake-layer cake-layer-1"></div>
+      <div class="cake-layer cake-layer-2">
+        <div class="cake-label" id="cakeLabel">HAPPY DAY</div>
+      </div>
+      <div class="cake-layer cake-layer-3"></div>
+      <div class="cake-plate"></div>
+    </div>
+  </div>
+  <div class="cake-hint" id="cakeHint">点击任意位置关闭</div>
+</div>
+
+<!-- 逾期爆炸遮罩 -->
+<div id="doomOverlay">
+  <div class="doom-bg"></div>
+  <div class="doom-text" id="doomText">
+    <div class="doom-title">你的待办事项未完成</div>
+    <div class="doom-subtitle" id="doomSubtitle"></div>
+    <ul class="doom-items" id="doomItems"></ul>
+  </div>
+  <div class="doom-countdown" id="doomCountdown"></div>
+  <div class="doom-hint" id="doomHint">点击任意位置继续...</div>
+</div>
+
+<button class="today-btn" id="todayBtn">今</button>
+<canvas id="boomCanvas"></canvas>
+
+<script src="particles.js"></script>
+<script src="todo.js"></script>
+<script src="anniversary.js"></script>
+<script src="calendar.js"></script>
+
+</body>
+</html>
